@@ -2,3 +2,6 @@
 .idea/
 .DS_Store
 solution/.DS_Store
+test_notebook.ipynb
+../.idea
+../.DS_Store

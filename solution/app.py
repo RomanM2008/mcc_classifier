@@ -2,7 +2,6 @@ from flask import Flask, request, jsonify
 import joblib
 import numpy as np
 import re
-import os
 
 app = Flask(__name__)
 
@@ -30,7 +29,7 @@ def prepare_features(data):
         items_count = 0
     else:
         # Собираем имена товаров
-        item_names = [clean_text(i.get("name", "") for i in items)]
+        item_names = [clean_text(i.get("name", "")) for i in items]
         items_text = " ".join(filter(None, item_names))
         if not items_text:
             items_text = "no_items"
@@ -45,13 +44,13 @@ def prepare_features(data):
     full_text = f"{t_desc} {items_text}"
 
     # Векторизация
-    text_features = vectorizer.fit_transform([full_text]).toarray()
+    text_features = vectorizer.transform([full_text]).toarray()
 
     # Масштабирование чисел (amount, avg_price, items_count)
     num_features = np.array([[amount, avg_price, items_count]])
     num_features_scaled = scaler.transform(num_features)
 
-    return np.hstack((text_features, num_features_scaled))
+    return np.hstack([text_features, num_features_scaled])
 
 
 @app.route("/health", methods=["GET"])
@@ -95,7 +94,7 @@ def predict_batch():
 
         for tx in transactions:
             features = prepare_features(tx)
-            prediction = model.predict(features)
+            prediction = model.predict(features)[0]
             confidence = float(np.max(model.predict_proba(features)[0]))
 
             results.append(

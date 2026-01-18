@@ -4,11 +4,10 @@ import joblib
 import re
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.preprocessing import StandardScaler, OneHotEncoder, FunctionTransformer
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import Pipeline, FeatureUnion
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import classification_report, accuracy_score
+from sklearn.metrics import accuracy_score
 from xgboost import XGBClassifier
 from nltk.stem.snowball import SnowballStemmer
 
@@ -23,43 +22,31 @@ def clean_text(text):
         return ""
     text = str(text).lower()
     text = re.sub(r"[^a-z\s]+", " ", text)
-    words = text.split()
-    clean_words = [stemmer.stem(w) for w in words if len(w) > 2]
-    return " ".join(clean_words)
-
-def is_generic_name(name):
-    patterns = [r"store\d+", r"shop\d+", r"location\d+", r"place\d+"]
-    name = str(name).lower()
-    for p in patterns:
-        if re.search(p, name): return 1
-    return 0
+    return text.strip()
 
 # Основная функция препроцессинга. Объединяет таблицы и создаёт финальный набор признаков
 def preprocess_data(df_trans, df_term, df_receipts):
     print('Начало препроцессинга...')
 
-    df_term["clean_desc"] = df_term["terminal_description"].apply(clean_text)
-    df_receipts["clean_item"] = df_receipts["item_name"].apply(clean_text)
-
-    receipts_agg = (
-        df_receipts.groupby("transaction_id").agg({
-                "clean_item": lambda x: " ".join(filter(None, x)),
-                "item_price": ["mean", "max", "std", "count"],
+    receipts_agg = (df_receipts.groupby("transaction_id").agg({
+                "item_name": lambda x: " ".join(filter(None, map(str, x))),
+                "item_price": ["mean", "max", "std", "min", "count"],
             }).reset_index())
+    receipts_agg.columns = ["transaction_id", "items_text", "avg_price", "max_price", "price_std", "min_price", "items_count"]
 
-    receipts_agg.columns = ["transaction_id", "items_text", "avg_price", "max_price", "price_std", "items_count"]
+    receipts_agg["price_range"]  =receipts_agg["max_price"] - receipts_agg["min_price"]
 
     data = df_trans.merge(df_term, on="terminal_id", how="left")
     data = data.merge(receipts_agg, on="transaction_id", how="left")
 
-    data["full_text"] = data["clean_desc"] + " " + data["items_text"]
-    data["is_generic"] = data["terminal_name"].apply(is_generic_name)
+    data["full_text"] = (data["terminal_name"].fillna("") + " " +
+                         data["terminal_description"].apply(clean_text).fillna("") + " " +
+                         data["items_text"].apply(clean_text).fillna(""))
 
-    data["price_std"] = data["price_std"].fillna(0)
-    data["avg_price"] = data["avg_price"].fillna(0)
-    data["max_price"] = data["max_price"].fillna(0)
-    data["items_count"] = data["items_count"].fillna(0)
+    data["price_ratio"] = data["max_price"] / (data["avg_price"] + 1e-5)
 
+    cols_to_fix = ["price_std", "avg_price", "max_price", "min_price", "price_range", "price_ratio", "items_count"]
+    data[cols_to_fix] = data[cols_to_fix].fillna(0)
     data["terminal_city"] = data["terminal_city"].fillna("unknown")
 
     return data
@@ -76,11 +63,21 @@ def train_model():
     # Препроцессинг данных
     data = preprocess_data(df_trans, df_term, df_receipts)
 
+    log_pipe = Pipeline([
+        ('log', FunctionTransformer(np.log1p)),
+        ('std', StandardScaler()),
+    ])
+
+    text_features = FeatureUnion([
+        ('char', TfidfVectorizer(analyzer='char_wb', ngram_range=(3, 5), max_features=2500)),
+        ('word', TfidfVectorizer(analyzer='word', ngram_range=(1, 2), max_features=1500)),
+    ])
+
     preprocessor = ColumnTransformer(transformers=[
-        ('text', TfidfVectorizer(analyzer='char_wb', ngram_range=(3, 5), max_features=3000), 'full_text'),
+        ('text', text_features, 'full_text'),
         ('cat', OneHotEncoder(handle_unknown='ignore'), ['terminal_city']),
-        ('num', StandardScaler(), ['amount', 'avg_price', 'max_price', 'price_std', 'items_count']),
-        ('bin', 'passthrough', ['is_generic'])
+        ('num_log', log_pipe, ['amount']),
+        ('num_std', StandardScaler(), ['avg_price', 'max_price', 'price_std', 'min_price', 'price_ratio', 'price_range', 'items_count']),
     ])
 
     x = preprocessor.fit_transform(data)
@@ -91,13 +88,15 @@ def train_model():
     y = data["true_mcc"].map(mcc_to_id).values
 
     # Разделение на Обучение и Тестирование
-    x_train, x_test, y_train, y_test = train_test_split(x, y, test_size=0.2, random_state=42, stratify=y)
+    x_train, x_test, y_train, y_test = train_test_split(x, y, test_size=0.15, random_state=42, stratify=y)
 
     # Обучение модели
     print(f"Обучение модели XGBoost на {x_train.shape[0]} примерах")
-    model = XGBClassifier(n_estimators=1000,
-        learning_rate=0.05,
-        max_depth=6,
+    model = XGBClassifier(n_estimators=1500,
+        learning_rate=0.03,
+        max_depth=8,
+        min_child_weight=2,
+        gamma=0.1,
         subsample=0.8,
         colsample_bytree=0.8,
         eval_metric="mlogloss",

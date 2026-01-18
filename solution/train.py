@@ -88,7 +88,7 @@ def train_model():
     y = data["true_mcc"].map(mcc_to_id).values
 
     # Разделение на Обучение и Тестирование
-    x_train, x_test, y_train, y_test = train_test_split(x, y, test_size=0.2, random_state=42, stratify=y)
+    x_train, x_test, y_train, y_test = train_test_split(x, y, test_size=0.15, random_state=42, stratify=y)
 
     # Обучение модели
     print(f"Обучение модели XGBoost на {x_train.shape[0]} примерах")

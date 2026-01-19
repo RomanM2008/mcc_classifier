@@ -5,6 +5,8 @@ solution/.DS_Store
 test_notebook.ipynb
 ../.idea
 ../.DS_Store
-model/model.pkl
 model/scaler.pkl
 model/vectorizer.pkl
+model/mcc_mapping.pkl
+model/preprocessor.pkl
+model/model.pkl

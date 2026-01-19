@@ -18,18 +18,25 @@ stemmer = SnowballStemmer("english")
 
 # Базовая очистка текста от мусора
 def clean_text(text):
+    """
+    [('common', 132), ('stuff', 129), ('basic', 115), ('thing', 107),
+    ('regular', 102), ('service', 89), ('piece', 89), ('unit', 80), ('order', 64), ('general', 60)]
+    """
+    trash_words = {"common", "thing"}
     if pd.isna(text):
         return ""
     text = str(text).lower()
-    text = re.sub(r"[^a-z\s]+", " ", text)
-    return text.strip()
+    text = re.sub(r"[^a-z\s]+", " ", text).strip()
+    filtered_words = [word for word in text.split() if word not in trash_words]
+    clean_texts = " ".join(filtered_words)
+    return clean_texts
 
 # Основная функция препроцессинга. Объединяет таблицы и создаёт финальный набор признаков
 def preprocess_data(df_trans, df_term, df_receipts):
     print('Начало препроцессинга...')
 
     receipts_agg = (df_receipts.groupby("transaction_id").agg({
-                "item_name": lambda x: " ".join(filter(None, map(str, x))),
+                "item_name": lambda x: " ".join(filter(clean_text, x)),
                 "item_price": ["mean", "max", "std", "min", "count"],
             }).reset_index())
     receipts_agg.columns = ["transaction_id", "items_text", "avg_price", "max_price", "price_std", "min_price", "items_count"]
@@ -48,7 +55,7 @@ def preprocess_data(df_trans, df_term, df_receipts):
     cols_to_fix = ["price_std", "avg_price", "max_price", "min_price", "price_range", "price_ratio", "items_count"]
     data[cols_to_fix] = data[cols_to_fix].fillna(0)
     data["terminal_city"] = data["terminal_city"].fillna("unknown")
-
+    data = data.drop_duplicates()
     return data
 
 def train_model():

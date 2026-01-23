@@ -9,12 +9,9 @@ from sklearn.compose import ColumnTransformer
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score
 from xgboost import XGBClassifier
-from nltk.stem.snowball import SnowballStemmer
 
 DATA_DIR = "data"
 MODEL_DIR = "model"
-
-stemmer = SnowballStemmer("english")
 
 # Базовая очистка текста от мусора
 def clean_text(text):
@@ -99,17 +96,19 @@ def train_model():
 
     # Обучение модели
     print(f"Обучение модели XGBoost на {x_train.shape[0]} примерах")
-    model = XGBClassifier(n_estimators=1000,
+    model = XGBClassifier(
+        n_estimators=1000,
         learning_rate=0.03,
         max_depth=6,
         gamma=0.1,
         subsample=0.8,
         colsample_bytree=0.8,
-        eval_metric="mlogloss",
+        eval_metric="merror",
+        early_stopping_rounds=200,
         n_jobs=-1,
         random_state=42)
 
-    model.fit(x_train, y_train)
+    model.fit(x_train, y_train, eval_set=[(x_test, y_test)], verbose=100)
 
     y_pred = model.predict(x_test)
     y_proba = model.predict_proba(x_test)

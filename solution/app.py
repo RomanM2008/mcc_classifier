@@ -131,7 +131,7 @@ def predict_batch():
             results.append({
                 "transaction_id": tx.get("transaction_id", ""),
                 "predicted_mcc": int(predicted_mcc),
-                "confidance": round(float(confidences[i]), 3)
+                "confidence": round(float(confidences[i]), 3)
                 })
         return jsonify({"predictions": results}), 200
     except Exception as e:

@@ -3,6 +3,7 @@ import pandas as pd
 import joblib
 import numpy as np
 import re
+import traceback
 
 MAX_TRANSACTIONS = 100
 app = Flask(__name__)
@@ -102,6 +103,8 @@ def predict():
                         "predicted_mcc": int(predicted_mcc),
                         "confidence": round(confidence, 3)}), 200
     except Exception as e:
+        print("ОШИБКА:", e)
+        print(traceback.format_exc())
         return jsonify({"error": str(e)}), 400
 
 
@@ -135,6 +138,8 @@ def predict_batch():
                 })
         return jsonify({"predictions": results}), 200
     except Exception as e:
+        print("ОШИБКА:", e)
+        print(traceback.format_exc())
         return jsonify({"error": str(e)}), 400
 
 

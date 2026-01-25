@@ -5,7 +5,7 @@ WORKDIR /app
 COPY solution/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY solution/ ./solution/
+COPY solution/ .
 
 EXPOSE 8080
 
